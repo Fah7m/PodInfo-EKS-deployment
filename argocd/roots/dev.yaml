@@ -12,11 +12,11 @@ spec:
     targetRevision: main
     path: argocd/apps
     helm:
-    parameters:
-      - name: env
-        value: dev
-      - name: revision
-        value: main
+      parameters:
+        - name: env
+          value: dev
+        - name: revision
+          value: main
   destination:
     server: https://kubernetes.default.svc 
     namespace: argocd
