@@ -1,5 +1,5 @@
 clusterName: eks-dev-eks-cluster
-vpcId: vpc-0e6c1b9e1b1490a02
+vpcId: vpc-0ca380cbe840ca74c
 serviceAccount:
   annotations:
     eks.amazonaws.com/role-arn: arn:aws:iam::317990169619:role/eks-dev-lbc-irsa
