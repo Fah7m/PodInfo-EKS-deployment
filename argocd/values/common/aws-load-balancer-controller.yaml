@@ -5,6 +5,7 @@ serviceAccount:
   
 # Traefik owns the Service of type LoadBalancer, so the service mutator
 # webhook is not needed and only adds a failure mode during rollout.
+enableCertManager: true
 enableServiceMutatorWebhook: false
 replicaCount: 1
 resources:
