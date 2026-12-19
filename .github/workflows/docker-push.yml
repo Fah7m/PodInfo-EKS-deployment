@@ -19,6 +19,6 @@ jobs:
       dockerfile: app/Dockerfile
       context: ./app
     secrets:
-      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      AWS_ROLE_ARN: arn:aws:iam::317990169619:role/ecr-push-role
       AWS_REGION: ${{ secrets.AWS_REGION }}
       ECR_REPOSITORY: ${{ secrets.ECR_REPOSITORY }}
