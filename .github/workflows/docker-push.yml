@@ -1,0 +1,24 @@
+name: ECR Push
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - '.github/workflows/docker-push.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  ecr-push:
+    uses: Fah7m/github-workflows/.github/workflows/ecr-push.yml@v1.0.0
+    with:
+      dockerfile: app/Dockerfile
+      context: ./app
+    secrets:
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      AWS_REGION: ${{ secrets.AWS_REGION }}
+      ECR_REPOSITORY: ${{ secrets.ECR_REPOSITORY }}
