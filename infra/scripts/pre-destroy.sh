@@ -164,5 +164,5 @@ done
 
 # run final checks e.g. aws eks describe cluster making sure it returns null
 left=$(aws eks list-clusters --region $REGION --query "clusters[?@=='eks-${ENV}-eks-cluster']" --output text)
-if [ -z "$left" ] || { echo "Cluster eks-${ENV}-eks-cluster still exists" >&2; exit 1; }
+[ -z "$left" ] || { echo "Cluster eks-${ENV}-eks-cluster still exists" >&2; exit 1; }
 echo "Teardown of $ENV complete"
