@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   provision:
-    uses: Fah7m/github-workflows/.github/workflows/terragrunt-deploy.yml@v1.1.1
+    uses: Fah7m/github-workflows/.github/workflows/terragrunt-deploy.yml@v1.1.2
     with:
       env: ${{ inputs.env }}
     secrets:
