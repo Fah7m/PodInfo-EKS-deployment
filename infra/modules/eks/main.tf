@@ -4,7 +4,7 @@ resource "aws_eks_cluster" "eks_cluster" {
   name = "${var.name_prefix}-eks-cluster"
 
   access_config {
-    authentication_mode = "API"
+    authentication_mode                         = "API"
     bootstrap_cluster_creator_admin_permissions = false
   }
 
@@ -87,7 +87,7 @@ resource "aws_iam_role_policy_attachment" "cluster_AmazonEKSClusterPolicy" {
 resource "aws_kms_key" "eks_etcd_encryption" {
   description             = "KMS key for EKS etcd encryption"
   deletion_window_in_days = 7
-  enable_key_rotation       = true
+  enable_key_rotation     = true
 
   tags = merge(
     var.tags,
@@ -110,8 +110,8 @@ resource "aws_iam_policy" "kms_policy" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = [
+        Effect = "Allow"
+        Action = [
           "kms:Encrypt",
           "kms:Decrypt",
           "kms:ReEncrypt*",
@@ -257,5 +257,5 @@ resource "aws_eks_access_policy_association" "admin" {
   principal_arn = each.value
   policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
   access_scope { type = "cluster" }
-  depends_on    = [aws_eks_access_entry.admin]
+  depends_on = [aws_eks_access_entry.admin]
 }
