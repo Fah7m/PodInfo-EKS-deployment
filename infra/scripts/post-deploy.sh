@@ -30,9 +30,15 @@ grep -qx "vpcId: ${VPC_ID}" argocd/values/${ENV}/aws-load-balancer-controller.ya
   echo "vpcId not set correctly" >&2; exit 1
 }
 
+# needed for push back into repo 
+
+git config user.name "github-actions[bot]"
+git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
 if ! git diff --quiet -- argocd/values/${ENV}/aws-load-balancer-controller.yaml; then
   git add argocd/values/${ENV}/aws-load-balancer-controller.yaml
   git commit -m "Set LBC vpcId for ${ENV}:$SHA"  
+  git pull --rebase origin main
   git push
   echo "VPC ID updated in argocd/values/${ENV}/aws-load-balancer-controller.yaml"
 else
