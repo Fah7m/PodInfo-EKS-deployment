@@ -1,0 +1,26 @@
+name: Destroy cluster 
+
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: Environment to destroy
+        type: choice
+        options:
+          - dev
+          - prod
+        required: true
+
+permissions: 
+  contents: read
+  id-token: write
+
+jobs:
+  provision:
+    uses: Fah7m/github-workflows/.github/workflows/terragrunt-destroy.yml@main
+    with:
+      env: ${{ inputs.env }}
+      destroy: ${{ inputs.destroy }}
+    secrets:
+      AWS_REGION: ${{ secrets.AWS_REGION }}
+      AWS_INFRA_ROLE: ${{ secrets.AWS_INFRA_ROLE }}
