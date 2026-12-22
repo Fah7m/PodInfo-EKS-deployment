@@ -22,3 +22,4 @@ jobs:
       env: ${{ inputs.env }}
     secrets:
       AWS_REGION: ${{ secrets.AWS_REGION }}
+      AWS_INFRA_ROLE: ${{ secrets.AWS_INFRA_ROLE }}
