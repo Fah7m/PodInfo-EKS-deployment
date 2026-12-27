@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   provision:
-    uses: Fah7m/github-workflows/.github/workflows/terragrunt-destroy.yml@main
+    uses: Fah7m/github-workflows/.github/workflows/terragrunt-destroy.yml@v3.0.0
     with:
       env: ${{ inputs.env }}
       destroy: ${{ inputs.destroy }}
