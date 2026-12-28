@@ -159,8 +159,6 @@ done
   echo "LBs[$lbs] TGs[$tgs] SGs[$sgs] ENIs[$enis]" >&2
   exit 1
 }
-# run the destroy infra with terragrunt
-( cd infra/env/${ENV} && terragrunt run --all destroy )
 
 # run final checks e.g. aws eks describe cluster making sure it returns null
 left=$(aws eks list-clusters --region $REGION --query "clusters[?@=='eks-${ENV}-eks-cluster']" --output text)
