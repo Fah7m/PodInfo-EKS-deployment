@@ -223,4 +223,4 @@ Runs are listed in the [Actions tab](https://github.com/Fah7m/PodInfo-EKS-deploy
 
 ## Credits
 
-The app is [podinfo](https://github.com/stefanprodan/podinfo) by Stefan Prodan, under the [Apache 2.0 licence](app/LICENSE).
+
