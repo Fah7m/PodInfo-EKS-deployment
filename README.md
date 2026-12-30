@@ -11,7 +11,9 @@
 - [Deploy and destroy](#deploy-and-destroy)
 - [Security decisions](#security-decisions)
 - [Screenshots](#screenshots)
-- [Known limits and next steps](#known-limits-and-next-steps)
+- [What I enjoyed](#what-i-enjoyed)
+- [Issues I faced](#issues-i-faced)
+- [How to replicate this project](#how-to-replicate-this-project)
 
 ## Overview
 
@@ -110,33 +112,7 @@ ArgoCD sync waves control the install order: cert-manager first, then the other 
 
 ## Deploy and destroy
 
-### Prerequisites
-
-These need to exist before the first run:
-
-- S3 buckets for the Terraform state
-- An ECR repository
-- A Route 53 hosted zone for each environment, delegated from the domain's DNS provider
-- IAM roles that GitHub Actions can assume through OIDC. The infrastructure role must also be listed as a cluster admin so the scripts can use `kubectl`.
-- GitHub environments named `dev` and `prod`, with a required reviewer on `prod`
-- The secrets and parameters below
-
-| GitHub secret | Used for |
-| --- | --- |
-| `AWS_REGION` | Region for all workflows |
-| `AWS_INFRA_ROLE` | Role for provisioning and destroying, set as an environment secret in both `dev` and `prod` |
-| `AWS_ROLE_ARN` | Role for pushing images |
-| `ECR_REPOSITORY` | Name of the image repository |
-
-| SSM parameter | Used for |
-| --- | --- |
-| `/eks/dev/route53_zone_arn` | Dev hosted zone |
-| `/eks/prod/route53_zone_arn` | Prod hosted zone |
-| `/eks/prod/cluster_admins` | Comma-separated IAM ARNs with cluster admin access, used by both environments |
-| `/eks/prod/grafana/admin-password` | Grafana admin password, used by both environments |
-| `/eks/prod/argocd/admin-password` | ArgoCD admin password, used by both environments |
-
-If you fork this, also replace the account ID, domains, hosted zone IDs, repo URL and Let's Encrypt email in `argocd/`, the bucket name in `infra/terragrunt.hcl`, and the zone IDs in `pre-destroy.sh`.
+To run this in your own AWS account, follow [How to replicate this project](#how-to-replicate-this-project) first.
 
 ### Deploy
 
@@ -215,12 +191,163 @@ The destroy workflow only continues if the typed name matches the selected envir
 
 Runs are listed in the [Actions tab](https://github.com/Fah7m/PodInfo-EKS-deployment/actions).
 
-## Known limits and next steps
+## What I enjoyed
 
-- **Alertmanager isn't working yet.** In the Helm values, `receivers` is nested under `route` when it should sit beside it, so the config is invalid. The next step is to fix that and add a real receiver, as the current one discards alerts.
-- **CI commits the VPC ID to `main`.** Each new cluster gets a new VPC ID, and the post-deploy script pushes it to the load balancer controller's values so ArgoCD can read it. This means the pipeline needs write access to the repo. I plan to move this out of CI so that access can be removed.
-- **Image tags are updated by hand.** The next step is to automate this after a successful push to ECR.
+- **Seeing it all come together.** After the initial setup, one workflow run builds a running cluster with DNS, certificates, monitoring and the app.
+- **Working with GitOps.** Once ArgoCD was in place, I could change the cluster by committing to the repo and watching it sync.
+- **Learning how the pieces connect.** Following a request from DNS to the load balancer, Traefik, the app and Redis helped me understand what each part does.
+- **Building it like a production project.** Adding approval gates, reusable workflows and separate environments made it feel closer to how a real team works.
 
-## Credits
+## Issues I faced
 
-The app is [podinfo](https://github.com/stefanprodan/podinfo) by Stefan Prodan, under the [Apache 2.0 licence](app/LICENSE).
+### Installing the controllers
+
+I had to work out what the scripts should install and what ArgoCD should install. ArgoCD can't deploy anything until it exists, and some controllers need values that are only known once the cluster is up, such as the VPC ID.
+
+**How I solved it:** `post-deploy.sh` only does what has to happen first. It sets the VPC ID, creates the Grafana secret, installs ArgoCD and applies the root app. ArgoCD then installs the controllers, using sync waves to get the order right.
+
+### Understanding how the manifests wire together
+
+It took time to see how the frontend, backend and Redis find each other, as the links are spread across several files.
+
+**How I solved it:** I traced each connection. The ingress points to the frontend service, and services find their pods through matching labels. The frontend finds the backend through `PODINFO_BACKEND_URL`, and the backend finds Redis through `PODINFO_CACHE_SERVER`.
+
+### Folder structure and a golden path
+
+I wanted every app to follow the same pattern, so that adding a new one is predictable and nothing is copied between environments.
+
+**How I solved it:** each app has an ArgoCD application in `argocd/apps`. My own manifests use a shared `base` with an overlay for each environment, and Helm charts use `common` values plus a small file for dev or prod.
+
+### Running two environments
+
+Dev and prod needed to share code but stay separate where it matters.
+
+**How I solved it:** both use the same Terraform modules, but each has its own state bucket, VPC, cluster, IAM roles, hosted zone and GitHub environment. Dev also runs fewer replicas and uses Let's Encrypt staging certificates.
+
+### Using Terragrunt for the first time
+
+I had to learn how Terragrunt sits on top of Terraform, and how modules pass values to each other when each has its own state.
+
+**How I solved it:** a root `terragrunt.hcl` generates the backend and provider for every module. `dependency` blocks pass outputs between them, such as subnet IDs from the VPC to EKS. Mock outputs let validate and plan run before the real resources exist.
+
+### Knowing what an EKS cluster needs
+
+A working cluster needs much more than the cluster resource itself.
+
+**How I solved it:** I built the EKS module piece by piece: IAM roles for the cluster and nodes, a managed node group, a KMS key for secrets, access entries for admins, and an OIDC provider so that pods can assume IAM roles. The networking and storage add-ons have their own module, as they depend on those IAM roles.
+
+### Working out where Helm fits in
+
+Helm, Kustomize and ArgoCD overlap, so it wasn't obvious which should do what.
+
+**How I solved it:** each has a clear job:
+
+- The post-deploy script uses Helm once, to install ArgoCD.
+- ArgoCD uses Helm charts for third-party tools such as Traefik and cert-manager.
+- `argocd/apps` is a small Helm chart of its own, which sets the environment for every application.
+- Kustomize handles the manifests I wrote myself.
+
+### Making it production grade
+
+I wanted to follow the practices a real team would use, not just get a cluster running.
+
+**How I solved it:** I added an approval gate for prod, a typed confirmation for destroy, OIDC instead of stored AWS keys, image and Terraform scanning, and reusable workflows in a separate repo. Getting OIDC to work through the reusable workflows took several attempts.
+
+## How to replicate this project
+
+> [!WARNING]
+> This creates paid AWS resources, including an EKS cluster, four `m7i-flex.large` nodes, two NAT gateways and a load balancer for each environment. Destroy the environment when you're done, and check in AWS that the cluster has gone.
+
+You'll need an AWS account, a domain you control, a GitHub account and the AWS CLI. You can set up only dev or only prod, but the SSM parameters under `/eks/prod/` marked "both" are needed either way.
+
+### 1. Fork the repo
+
+1. Fork this repo and enable Actions on the fork. Keep it public, or give ArgoCD credentials to read it.
+2. Optionally, fork [Fah7m/github-workflows](https://github.com/Fah7m/github-workflows) too. If you do, update the `uses:` lines in `.github/workflows/`.
+3. If you protect `main`, allow GitHub Actions to push to it. The post-deploy script commits the new VPC ID there.
+
+### 2. Create the AWS resources
+
+Terraform doesn't create these, so they need to exist first:
+
+- **State buckets:** one private S3 bucket for each environment, with versioning on. Bucket names are globally unique, so you'll need your own.
+- **ECR repository:** a private repository, such as `podinfo/app`.
+- **Route 53 hosted zones:** one for each environment, such as `dev.example.com` and `app.example.com`. Add each zone's NS records at your DNS provider. Use these zones only for this project, because the destroy script waits until all their A, CNAME and TXT records are gone.
+
+### 3. Create the IAM roles for GitHub Actions
+
+Add GitHub as an OIDC identity provider in IAM, with the URL `https://token.actions.githubusercontent.com` and the audience `sts.amazonaws.com`. Then create these roles:
+
+| Role | Needs access to | Trusted subject |
+| --- | --- | --- |
+| Infrastructure role, one for each environment | VPC and EC2, EKS, IAM, KMS, load balancers, Route 53, the SSM parameters and the state bucket | `repo:<owner>/<repo>:environment:<dev or prod>` |
+| Image push role | Pushing to the ECR repository | `repo:<owner>/<repo>:ref:refs/heads/main` |
+
+Set the maximum session duration on the infrastructure roles to at least two hours, as the workflows ask for that. If AWS rejects the login, check the subject format in [GitHub's OIDC docs](https://docs.github.com/en/actions/concepts/security/openid-connect).
+
+You don't need to create the roles used by the controllers. Terraform does that.
+
+### 4. Add the SSM parameters
+
+| Parameter | Type | Value | Used by |
+| --- | --- | --- | --- |
+| `/eks/dev/route53_zone_arn` | String | `arn:aws:route53:::hostedzone/<dev zone ID>` | Dev |
+| `/eks/prod/route53_zone_arn` | String | `arn:aws:route53:::hostedzone/<prod zone ID>` | Prod |
+| `/eks/prod/cluster_admins` | String | Comma-separated IAM ARNs, with no spaces. Include the infrastructure roles and your own IAM user or role. | Both |
+| `/eks/prod/grafana/admin-password` | SecureString | A password for Grafana | Both |
+| `/eks/prod/argocd/admin-password` | SecureString | A password for ArgoCD | Both |
+
+### 5. Set up GitHub environments and secrets
+
+Create two environments named `dev` and `prod`. On `prod`, add a required reviewer and only allow the `main` branch.
+
+| Secret | Where | Value |
+| --- | --- | --- |
+| `AWS_INFRA_ROLE` | Each environment | ARN of that environment's infrastructure role |
+| `AWS_ROLE_ARN` | Repository | ARN of the image push role |
+| `AWS_REGION` | Repository | Your AWS region |
+| `ECR_REPOSITORY` | Repository | ECR repository name, such as `podinfo/app` |
+
+### 6. Replace the hardcoded values
+
+| Value | Where to change it |
+| --- | --- |
+| AWS account ID | The image in `argocd/base/podinfo-backend/backend.yaml` and `argocd/base/podinfo-frontend/frontend.yaml`, and the role ARNs in `aws-load-balancer-controller.yaml`, `cert-manager.yaml` and `external-dns.yaml` under `argocd/values/dev` and `argocd/values/prod` |
+| Repo URL | `argocd/apps/values.yaml`, `argocd/roots/dev.yaml` and `argocd/roots/prod.yaml` |
+| Domains | `argocd/base/podinfo-frontend/ingress.yaml`, `argocd/overlays/dev/podinfo-frontend/kustomization.yaml`, and `argocd.yaml`, `external-dns.yaml` and `kube-prometheus-stack.yaml` under `argocd/values/dev` and `argocd/values/prod` |
+| Hosted zone IDs | `argocd/base/cert-manager-configs/clusterissuer.yaml` (prod), `argocd/overlays/dev/cert-manager-configs/kustomization.yaml` (dev) and `infra/scripts/pre-destroy.sh` (both) |
+| Let's Encrypt email | `argocd/base/cert-manager-configs/clusterissuer.yaml` |
+| State bucket names | `bucket` in `infra/terragrunt.hcl`. It ends with the `env` value from each `env.hcl`, which is `devv` for dev. |
+
+- **VPC IDs:** leave these alone. The post-deploy script updates them.
+- **Region:** if you don't use `eu-west-2`, search for it in `argocd/` and `infra/` and replace it everywhere, including the availability zones in each `env.hcl`.
+- **Project name:** keep `project_name` as `eks` if you can. The cluster and role names are built from it, and the scripts and Helm values expect those names.
+- **EKS version:** check that `eks_version` in each `env.hcl` is still in standard support, as older versions cost more. The add-on versions there need to match it.
+
+To check that you haven't missed anything, run this from the repo root. It should only return the `uses:` lines, if you kept my workflows repo:
+
+```bash
+git grep -niE "317990169619|fahim|fah7m|Z02290411JA35JCBMQUUJ|Z02493523BQMHQ5HFY4SM" -- argocd infra .github
+```
+
+### 7. Build the image
+
+1. Push your changes to `main`.
+2. Run the **ECR Push** workflow from the Actions tab.
+3. Copy the new image tag, which is the full commit SHA, into `backend.yaml` and `frontend.yaml`, then push again.
+
+### 8. Deploy
+
+1. Run **Provision cluster** as described in [Deploy](#deploy), starting with dev.
+2. Connect to the cluster and check that the applications are synced and healthy:
+
+   ```bash
+   aws eks update-kubeconfig --name eks-dev-eks-cluster --region eu-west-2
+   kubectl get applications -n argocd
+   ```
+
+3. Open the app, ArgoCD and Grafana on your own domains. The username for both ArgoCD and Grafana is `admin`, and the passwords are the ones you stored in SSM.
+
+Alertmanager needs a fix before it will work: in `argocd/values/common/kube-prometheus-stack.yaml`, move `receivers` out of `route` so that they sit at the same level.
+
+When you're finished, follow [Destroy](#destroy).
