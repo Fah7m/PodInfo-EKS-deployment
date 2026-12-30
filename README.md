@@ -1,13 +1,10 @@
 # PodInfo EKS Deployment
 
-[Podinfo](https://github.com/stefanprodan/podinfo) running on Amazon EKS, with separate dev and prod environments. Terraform and Terragrunt build the infrastructure, GitHub Actions runs the pipelines, and ArgoCD deploys everything inside the cluster from this repo.
-
 ![Architecture diagram](images/arc-diagram.png)
-
-**Stack:** AWS (EKS, VPC, Route 53, ECR, KMS, SSM), Terraform, Terragrunt, ArgoCD, Helm, Kustomize, Traefik, cert-manager, ExternalDNS, Prometheus, Grafana, GitHub Actions
 
 ## Contents
 
+- [Overview](#overview)
 - [Architecture](#architecture)
 - [Components](#components)
 - [Repo structure](#repo-structure)
@@ -15,6 +12,35 @@
 - [Security decisions](#security-decisions)
 - [Screenshots](#screenshots)
 - [Known limits and next steps](#known-limits-and-next-steps)
+
+## Overview
+
+This project runs podinfo on Amazon EKS, with separate dev and prod environments. Terraform and Terragrunt build the infrastructure, GitHub Actions runs the pipelines, and ArgoCD deploys everything inside the cluster from this repo.
+
+### What podinfo does
+
+[Podinfo](https://github.com/stefanprodan/podinfo) is a small web app written in Go that shows good practices for running microservices on Kubernetes. It has a simple web page that shows the version and which pod served the request, and an API with health checks, Prometheus metrics and a Redis cache.
+
+Here, the same image runs as two services: a frontend that users reach, and a backend that connects to Redis.
+
+### Why I used it
+
+I wanted the focus to be on the platform rather than on writing an app. Podinfo is small, but it still gives the platform something realistic to run:
+
+- Its health endpoints work with Kubernetes liveness and readiness probes.
+- Running it as a frontend, backend and Redis cache covers service-to-service traffic, persistent storage and network policies.
+- The page shows the version and pod name, so it's easy to see which release is live and which pod answered.
+
+### Stack
+
+| Area | Tools |
+| --- | --- |
+| Cloud | AWS (EKS, VPC, Route 53, ECR, KMS, SSM) |
+| Infrastructure as code | Terraform, Terragrunt |
+| CI/CD and GitOps | GitHub Actions, ArgoCD, Helm, Kustomize |
+| Networking and TLS | Traefik, AWS Load Balancer Controller, ExternalDNS, cert-manager |
+| Monitoring | Prometheus, Grafana |
+| Scanning | Trivy, Checkov |
 
 ## Architecture
 
@@ -98,7 +124,7 @@ These need to exist before the first run:
 | GitHub secret | Used for |
 | --- | --- |
 | `AWS_REGION` | Region for all workflows |
-| `AWS_INFRA_ROLE` | Role for provisioning and destroying |
+| `AWS_INFRA_ROLE` | Role for provisioning and destroying, set as an environment secret in both `dev` and `prod` |
 | `AWS_ROLE_ARN` | Role for pushing images |
 | `ECR_REPOSITORY` | Name of the image repository |
 
@@ -115,7 +141,7 @@ If you fork this, also replace the account ID, domains, hosted zone IDs, repo UR
 ### Deploy
 
 1. Go to **Actions > Provision cluster > Run workflow**.
-2. Choose `dev` or `prod` for `env`.
+2. Choose `dev` or `prod` for `env` ([screenshot](#deploy-input)).
 3. For prod, approve the run when it pauses at the gate.
 
 | | Dev | Prod |
@@ -131,7 +157,7 @@ The URLs only work while that environment is up. Dev uses staging certificates, 
 ### Destroy
 
 1. Go to **Actions > Destroy cluster > Run workflow**.
-2. Type the environment name in `destroy` to confirm.
+2. Type the environment name in `destroy` to confirm ([screenshot](#destroy-confirmation)).
 3. Choose the same environment for `env`. The run fails if the two don't match.
 4. For prod, approve the run at the gate.
 
@@ -142,7 +168,7 @@ The pre-destroy script cleans up what Kubernetes created in AWS, then Terragrunt
 - **OIDC instead of access keys:** GitHub Actions assumes IAM roles with short-lived credentials, so no AWS keys are stored in GitHub.
 - **A separate IAM role for each controller:** each role can only be assumed by its own service account (IRSA). The cert-manager and ExternalDNS roles can only change records in their environment's hosted zone.
 - **SSM and KMS for secrets:** the admin passwords are read from SSM Parameter Store at deploy time and never committed. A KMS key with rotation enabled encrypts Kubernetes secrets in etcd.
-- **Approval gate:** prod runs need a reviewer's approval, for both deploy and destroy.
+- **Approval gate:** prod runs need a reviewer's approval, for both deploy and destroy, and can only run from `main` ([screenshot](#prod-approval-gate)).
 - **Pinned actions:** the Terragrunt and Trivy actions are pinned to a commit SHA. The other actions use version tags, and the reusable workflows are called by release tag.
 - **Locked-down pods:** podinfo runs as non-root with a read-only filesystem on a distroless image. A network policy only lets the backend reach Redis.
 - **Private networking:** nodes have no public IPs, and they reach ECR, S3, STS and CloudWatch Logs through VPC endpoints.
@@ -161,7 +187,31 @@ The pre-destroy script cleans up what Kubernetes created in AWS, then Terragrunt
 
 ![Grafana cluster dashboard](images/grafana-dashboard.png)
 
-### Pipeline
+### GitHub environments
+
+Dev and prod each have their own protection rules and infrastructure role secret.
+
+![Dev and prod environments in GitHub](images/environments.png)
+
+### Prod approval gate
+
+Prod needs a reviewer's approval and only accepts runs from `main`.
+
+![Prod environment protection rules](images/approval%20gate.png)
+
+### Deploy input
+
+The provision workflow asks which environment to deploy.
+
+![Provision workflow with the environment dropdown](images/apply-gate.png)
+
+### Destroy confirmation
+
+The destroy workflow only continues if the typed name matches the selected environment.
+
+![Destroy workflow with the confirmation field](images/destroy-gate.png)
+
+### Pipeline runs
 
 Runs are listed in the [Actions tab](https://github.com/Fah7m/PodInfo-EKS-deployment/actions).
 
