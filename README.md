@@ -287,20 +287,6 @@ Dev and prod share the last three.
 | `/eks/prod/grafana/admin-password` | SecureString | Grafana password |
 | `/eks/prod/argocd/admin-password` | SecureString | ArgoCD password |
 
-### Values to change
-
-| Value | Where |
-| --- | --- |
-| AWS account ID | `backend.yaml` and `frontend.yaml` in `argocd/base`, and the role ARNs in `argocd/values/dev` and `argocd/values/prod` |
-| Domain names | `argocd/base/podinfo-frontend/ingress.yaml`, `argocd/overlays/dev/podinfo-frontend`, `argocd/values/dev` and `argocd/values/prod` |
-| Hosted zone IDs | `argocd/base/cert-manager-configs`, `argocd/overlays/dev/cert-manager-configs` and `infra/scripts/pre-destroy.sh` |
-| Let's Encrypt email | `argocd/base/cert-manager-configs/clusterissuer.yaml` |
-| Repo URL | `argocd/apps/values.yaml` and `argocd/roots` |
-| State bucket name | `infra/terragrunt.hcl`, and `env` in each `env.hcl` |
-| Region, if not `eu-west-2` | Everywhere it appears in `argocd` and `infra` |
-
-The VPC ID doesn't need changing, as the post-deploy script updates it.
-
 ### Steps
 
 1. Fork the repo and set up everything above.
