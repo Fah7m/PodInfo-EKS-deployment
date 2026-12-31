@@ -21,7 +21,7 @@ This project runs podinfo on Amazon EKS, with separate dev and prod environments
 
 ### What podinfo does
 
-[Podinfo](https://github.com/stefanprodan/podinfo) is a small web app written in Go that shows good practices for running microservices on Kubernetes. It has a simple web page that shows the version and which pod served the request, and an API with health checks, Prometheus metrics and a Redis cache.
+Podinfo is a small web app written in Go that shows good practices for running microservices on Kubernetes. It has a simple web page that shows the version and which pod served the request, and an API with health checks, Prometheus metrics and a Redis cache.
 
 Here, the same image runs as two services: a frontend that users reach, and a backend that connects to Redis.
 
